@@ -1,38 +1,41 @@
-import '../App.css';
-import React, { useReducer } from 'react';
-import { Link, Routes, Route } from 'react-router-dom';
-import { PageContextProvider } from '../Contexts/PageContext'
-import HomePage from './HomePage'
-import WeeklyPlans from './WeeklyPlans';
-import GoalChart from './GoalChart'
-import { initialState, goalReducer } from '../hooks/useReducer';
-import { getDB } from '../axios.js';
+import "../App.css";
+import React from "react";
+import { NavLink, Route, Routes } from "react-router-dom";
+import { PageContextProvider } from "../Contexts/PageContext";
+import HomePage from "./HomePage";
+import WeeklyPlans from "./WeeklyPlans";
+import GoalChart from "./GoalChart";
 
-function App(){
-  getDB({params:{query:`select * from goal`}}).then((res)=>{
-    console.log(res.data)
-
-})
-  const [goals, dispatch] = useReducer(goalReducer, initialState)
-  const handleAddGoal = (newGoal) => {
-  dispatch({type: 'ADD_GOAL', payload: newGoal})
-}
-  const handleDeleteItem = (selectedGoal) => {
-  dispatch({type:'DELETE_GOAL', payload: selectedGoal})
-}
-
+function NotFound() {
   return (
     <div>
-      <PageContextProvider goals={goals} onAddGoal={handleAddGoal} onDeleteGoal={handleDeleteItem}>
-        <div>
-            <Routes>
-                <Route exact path='/' element={<HomePage />}/>
-                <Route path='/chart' element={<GoalChart />}/>
-                <Route path='/plan' element={<WeeklyPlans />}/>
-            </Routes>
-          </div>
-      </PageContextProvider>
+      <h1>找不到頁面</h1>
+      <NavLink to="/">回到首頁</NavLink>
     </div>
+  );
+}
+
+function App() {
+  return (
+    <PageContextProvider>
+      <header className="app-header">
+        <nav>
+          <NavLink to="/" end>
+            目標中心
+          </NavLink>
+          <NavLink to="/plan">每週計畫</NavLink>
+          <NavLink to="/chart">進度圖表</NavLink>
+        </nav>
+      </header>
+      <main className="app-main">
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/plan" element={<WeeklyPlans />} />
+          <Route path="/chart" element={<GoalChart />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </main>
+    </PageContextProvider>
   );
 }
 

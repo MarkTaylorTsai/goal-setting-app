@@ -1,131 +1,55 @@
-import React, { useContext, useState } from 'react';
-import { Link } from 'react-router-dom';
-import GoalForm from './GoalForm';
-import { PageContext } from '../Contexts/PageContext'
-import styles from '../layout/HomePage.module.css'
-import { getDB } from '../axios.js';
+import React, { useState } from "react";
+import GoalForm from "./GoalForm";
+import GoalItem from "./GoalItem";
+import { usePageContext } from "../Contexts/PageContext";
+import { GOAL_TYPES } from "../constants";
+import { groupByType } from "../state/goalReducer";
+import { ErrorMessage, Loading } from "./StatusMessage";
+import styles from "../layout/HomePage.module.css";
 
-function HomePage(){
-    const {goals, onDeleteGoal} = useContext(PageContext)
-    console.log('goals: ', goals)
-    const {halfYearly, quarterly, monthly, weekly, daily} = goals
-    const [showItem, setShowItem ] = useState({})
-    const toggleSubItem = (goalId) => {
-        setShowItem({
-            ...showItem,
-            [goalId] : !showItem[goalId]
-        })
-    }
-    const deleteGoal = (selectedGoal) => {
-        onDeleteGoal(selectedGoal)
-    }
+function HomePage() {
+  const { items, status, error, reload } = usePageContext();
+  const [showCompleted, setShowCompleted] = useState(false);
+  const visible = showCompleted ? items : items.filter((goal) => !goal.completed);
+  const groups = groupByType(visible, GOAL_TYPES);
+  const completedCount = items.filter((goal) => goal.completed).length;
 
-    return(
-        <div className={styles['centered-content']}>
-            <div> 
-                <h1>目標中心</h1>
-                <br/>
-                <GoalForm />
-                <h3>半年目標</h3>
-                    <ul>
-                        {halfYearly.map((goal) => (
-                            <li key={goal.id}>
-                                {goal.title}
-                                <button onClick={() => toggleSubItem(goal.id)
-                                    }>
-                                    {showItem[goal.id] ? '隱藏行動計畫' : '顯示行動計畫'}
-                                </button>
-                                <button onClick={() => deleteGoal(goal)}>目標達成</button>
-                                {showItem[goal.id] && (
-                                    <ul>
-                                        <li>
-                                            {goal.actionPlan}
-                                        </li>
-                                    </ul>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                <h3>每季目標</h3>
-                    <ul>
-                        {quarterly.map((goal) => (
-                            <li key={goal.id}>
-                                {goal.title}
-                                <button onClick={() => toggleSubItem(goal.id)}>
-                                    {showItem[goal.id] ? '隱藏行動計畫' : '顯示行動計畫'}
-                                </button>
-                                <button onClick={() => deleteGoal(goal)}>目標達成</button>
-                                {showItem[goal.id] && (
-                                    <ul>
-                                        <li>
-                                            {goal.actionPlan}
-                                        </li>
-                                    </ul>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                <h3>每月目標</h3>
-                    <ul>
-                        {monthly.map((goal) => (
-                            <li key={goal.id}>
-                                {goal.title}
-                                <button onClick={() => toggleSubItem(goal.id)}>
-                                    {showItem[goal.id] ? '隱藏行動計畫' : '顯示行動計畫'}
-                                </button>
-                                <button onClick={() => deleteGoal(goal)}>目標達成</button>
-                                <br/>
-                                {showItem[goal.id] && (
-                                    <ul>
-                                        <li>
-                                            {goal.actionPlan}
-                                        </li>
-                                    </ul>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                <h3>每周目標</h3>
-                    <ul>
-                        {weekly.map((goal) => (
-                            <li key={goal.id}>
-                                {goal.title}
-                                <button onClick={() => toggleSubItem(goal.id)}>
-                                    {showItem[goal.id] ? '隱藏行動計畫' : '顯示行動計畫'}
-                                </button>
-                                <button onClick={() => deleteGoal(goal)}>目標達成</button>
-                                {showItem[goal.id] && (
-                                    <ul>
-                                        <li>
-                                            {goal.actionPlan}
-                                        </li>
-                                    </ul>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
-                <h3>每日目標</h3>
+  return (
+    <div className={styles["centered-content"]}>
+      <h1>目標中心</h1>
+      <GoalForm />
+
+      {status === "loading" && <Loading />}
+      {status === "error" && <ErrorMessage message={error} onRetry={reload} />}
+
+      {status === "ready" && (
+        <>
+          <label className={styles.toggle}>
+            <input
+              type="checkbox"
+              checked={showCompleted}
+              onChange={(e) => setShowCompleted(e.target.checked)}
+            />
+            顯示已達成的目標（{completedCount}）
+          </label>
+          {GOAL_TYPES.map((t) => (
+            <section key={t.key}>
+              <h3>{t.label}</h3>
+              {groups[t.key].length === 0 ? (
+                <p className="empty">還沒有{t.label}</p>
+              ) : (
                 <ul>
-                    {daily.map((goal) => (
-                        <li key={goal.id}>
-                            {goal.title}
-                            <button onClick={() => toggleSubItem(goal.id)}>
-                                {showItem[goal.id] ? '隱藏行動計畫' : '顯示行動計畫'}
-                            </button>
-                            <button onClick={() => deleteGoal(goal)}>目標達成</button>
-                            {showItem[goal.id] && (
-                                <ul>
-                                    <li>
-                                        {goal.actionPlan}
-                                    </li>
-                                </ul>
-                            )}
-                        </li>
-                    ))}
+                  {groups[t.key].map((goal) => (
+                    <GoalItem key={goal.id} goal={goal} />
+                  ))}
                 </ul>
-            </div>
-        </div>
-    )
+              )}
+            </section>
+          ))}
+        </>
+      )}
+    </div>
+  );
 }
 
 export default HomePage;

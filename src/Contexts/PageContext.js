@@ -1,12 +1,18 @@
-import React, { createContext } from "react";
+import React, { createContext, useContext } from "react";
+import useGoals from "../hooks/useGoals";
 
 const PageContext = createContext(null);
 
-function PageContextProvider({children, onAddGoal, goals, onDeleteGoal}){
-    return(
-        <PageContext.Provider value={{onAddGoal, goals, onDeleteGoal}}>{children}</PageContext.Provider>
-    )
+// Shares the goals state (see hooks/useGoals.js) with every page.
+function PageContextProvider({ children }) {
+  const goals = useGoals();
+  return <PageContext.Provider value={goals}>{children}</PageContext.Provider>;
 }
 
-export {PageContext, PageContextProvider};
+function usePageContext() {
+  const value = useContext(PageContext);
+  if (!value) throw new Error("usePageContext must be used inside <PageContextProvider>");
+  return value;
+}
 
+export { PageContext, PageContextProvider, usePageContext };
