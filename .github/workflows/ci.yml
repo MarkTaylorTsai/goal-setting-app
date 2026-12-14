@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Front end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  api:
+    name: API (Node ${{ matrix.node-version }}, MySQL 8.4)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: goals_test
+          MYSQL_USER: goals
+          MYSQL_PASSWORD: ci-only-password
+          MYSQL_ROOT_PASSWORD: ci-only-root-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=3s --health-retries=30
+    defaults:
+      run:
+        working-directory: api
+    env:
+      RUN_DB_TESTS: "1"
+      SQL_HOST: 127.0.0.1
+      SQL_PORT: "3306"
+      SQL_USER: goals
+      SQL_PASSWORD: ci-only-password
+      SQL_DATABASE: goals_test
+      SQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  docker:
+    name: Docker compose
+    runs-on: ubuntu-latest
+    env:
+      SQL_PASSWORD: ci-only-password
+      MYSQL_ROOT_PASSWORD: ci-only-root-password
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start MySQL + app
+        run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Check the running app
+        run: |
+          curl -fsS http://localhost:7000/api/health | grep '"database":"up"'
+          curl -fsS -X POST http://localhost:7000/api/goals \
+            -H 'Content-Type: application/json' \
+            -d '{"title":"CI goal","type":"daily"}'
+          curl -fsS http://localhost:7000/api/goals | grep 'CI goal'
+          curl -fsS http://localhost:7000/plan | grep '<div id="root">'
+      - name: Logs
+        if: failure()
+        run: docker compose logs
+      - name: Stop
+        if: always()
+        run: docker compose down -v

@@ -1,0 +1,140 @@
+.app-header {
+  background: #263238;
+  padding: 0.75rem 1.5rem;
+}
+
+.app-header nav {
+  display: flex;
+  gap: 1.25rem;
+}
+
+.app-header a {
+  color: #cfd8dc;
+  text-decoration: none;
+}
+
+.app-header a.active {
+  color: #fff;
+  font-weight: 600;
+}
+
+.app-main {
+  padding: 1.5rem;
+}
+
+button {
+  cursor: pointer;
+  margin-left: 0.4rem;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+button.danger {
+  color: #c62828;
+}
+
+.goal-form {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 420px;
+}
+
+.goal-form button {
+  margin-left: 0;
+  justify-self: start;
+}
+
+.goal-item {
+  margin: 0.35rem 0;
+}
+
+.goal-item-done .goal-title,
+.plan-done label {
+  color: #888;
+  text-decoration: line-through;
+}
+
+.action-plan {
+  margin: 0.35rem 0 0.5rem 1rem;
+  white-space: pre-wrap;
+  color: #444;
+}
+
+.status {
+  margin: 1rem 0;
+}
+
+.status-error,
+.inline-error {
+  color: #c62828;
+}
+
+.inline-error {
+  margin-left: 0.5rem;
+}
+
+.empty {
+  color: #888;
+}
+
+.week-nav {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.week-nav button {
+  margin-left: 0;
+}
+
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0.75rem;
+}
+
+.day-column {
+  background: #f5f7f8;
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+
+.day-column h3 {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.day-column ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.5rem;
+}
+
+.day-column li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.3rem;
+}
+
+.plan-goal {
+  flex-basis: 100%;
+  color: #607d8b;
+}
+
+.plan-form {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.plan-form button {
+  margin-left: 0;
+}
+
+.chart-container {
+  max-width: 720px;
+}
