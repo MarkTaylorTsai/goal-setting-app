@@ -1,9 +1,13 @@
 // Route tests that run without MySQL: an in-memory fake stands in for the
 // database and checks that every statement uses placeholders for its values.
-// Run with: npm test (Node 18+).
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { createApp } = require("../app");
+// Run with: npm test (Node 20+).
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createApp } from "../app.js";
+import { ConfigError, loadConfig } from "../config.js";
 
 function createFakeDb() {
   const tables = { goals: [], weekly_plans: [] };
@@ -22,7 +26,10 @@ function createFakeDb() {
       const row = { id: nextId[table]++, created_at: "2026-01-01 00:00:00" };
       if (table === "goals") Object.assign(row, { completed: 0, completed_at: null });
       if (table === "weekly_plans") row.done = 0;
-      cols.split(",").map((c) => c.trim()).forEach((c, i) => (row[c] = params[i]));
+      cols
+        .split(",")
+        .map((c) => c.trim())
+        .forEach((c, i) => (row[c] = params[i]));
       tables[table].push(row);
       return { insertId: row.id, affectedRows: 1 };
     }
@@ -53,9 +60,8 @@ function createFakeDb() {
   return { query, statements, tables };
 }
 
-async function withServer(fn) {
-  const db = createFakeDb();
-  const app = createApp({ db, corsOrigin: "http://localhost:3000" });
+async function withServer(fn, { db = createFakeDb(), staticDir = null } = {}) {
+  const app = createApp({ db, corsOrigin: "http://localhost:3000", staticDir });
   const server = app.listen(0);
   await new Promise((r) => server.once("listening", r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -66,7 +72,8 @@ async function withServer(fn) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
-    return { status: res.status, body: text ? JSON.parse(text) : null };
+    const isJson = (res.headers.get("content-type") || "").includes("application/json");
+    return { status: res.status, body: text && isJson ? JSON.parse(text) : text || null };
   };
   const originalError = console.error;
   console.error = () => {};
@@ -80,12 +87,30 @@ async function withServer(fn) {
 
 test("health check", () =>
   withServer(async (call) => {
-    assert.deepEqual(await call("GET", "/api/health"), { status: 200, body: { ok: true } });
+    assert.deepEqual(await call("GET", "/api/health"), {
+      status: 200,
+      body: { ok: true, database: "up" },
+    });
   }));
+
+test("health check reports a database that is down", () =>
+  withServer(
+    async (call) => {
+      assert.deepEqual(await call("GET", "/api/health"), {
+        status: 503,
+        body: { ok: false, database: "down" },
+      });
+    },
+    { db: { query: async () => Promise.reject(new Error("ECONNREFUSED")) } },
+  ));
 
 test("goal CRUD", () =>
   withServer(async (call) => {
-    let r = await call("POST", "/api/goals", { title: " Run 10k ", actionPlan: "3x a week", type: "monthly" });
+    let r = await call("POST", "/api/goals", {
+      title: " Run 10k ",
+      actionPlan: "3x a week",
+      type: "monthly",
+    });
     assert.equal(r.status, 201);
     assert.equal(r.body.title, "Run 10k");
     assert.equal(r.body.completed, false);
@@ -174,3 +199,60 @@ test("invalid JSON body gets a 400", () =>
     server.close();
     assert.equal(res.status, 400);
   }));
+
+test("database errors are not sent to the client", () =>
+  withServer(
+    async (call) => {
+      const r = await call("GET", "/api/goals");
+      assert.equal(r.status, 500);
+      assert.deepEqual(r.body, { error: "Internal server error" });
+    },
+    { db: { query: async () => Promise.reject(new Error("ER_ACCESS_DENIED: secret detail")) } },
+  ));
+
+test("oversized bodies get a 413", () =>
+  withServer(async (call) => {
+    const r = await call("POST", "/api/goals", { title: "x".repeat(200_000), type: "daily" });
+    assert.equal(r.status, 413);
+  }));
+
+test("serves the built front end with a fallback for client-side routes", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "goal-app-"));
+  fs.writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>目標中心</title>");
+  fs.writeFileSync(path.join(dir, "app.js"), "console.log(1)");
+  try {
+    await withServer(
+      async (call) => {
+        for (const page of ["/", "/plan", "/chart"]) {
+          const r = await call("GET", page);
+          assert.equal(r.status, 200);
+          assert.match(r.body, /目標中心/);
+        }
+        assert.equal((await call("GET", "/app.js")).body, "console.log(1)");
+        assert.equal((await call("GET", "/api/nope")).status, 404);
+      },
+      { staticDir: path.relative(process.cwd(), dir) },
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("loadConfig validates the environment", () => {
+  assert.throws(() => loadConfig({}), ConfigError);
+  assert.throws(() => loadConfig({ SQL_USER: "u", SQL_DATABASE: "d", PORT: "x" }), ConfigError);
+  const config = loadConfig({
+    SQL_USER: "u",
+    SQL_DATABASE: "goals",
+    CORS_ORIGIN: "http://a.test, http://b.test",
+  });
+  assert.equal(config.port, 7000);
+  assert.deepEqual(config.corsOrigin, ["http://a.test", "http://b.test"]);
+  assert.deepEqual(config.db, {
+    host: "127.0.0.1",
+    port: 3306,
+    user: "u",
+    password: "",
+    database: "goals",
+  });
+});
