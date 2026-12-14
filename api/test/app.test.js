@@ -254,5 +254,14 @@ test("loadConfig validates the environment", () => {
     user: "u",
     password: "",
     database: "goals",
+    ssl: false,
+    sslCa: null,
+    allowPublicKeyRetrieval: false,
   });
+  const tls = loadConfig({ SQL_USER: "u", SQL_DATABASE: "d", SQL_SSL: "true" }).db;
+  assert.equal(tls.ssl, true);
+  assert.throws(
+    () => loadConfig({ SQL_USER: "u", SQL_DATABASE: "d", SQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "maybe" }),
+    ConfigError,
+  );
 });

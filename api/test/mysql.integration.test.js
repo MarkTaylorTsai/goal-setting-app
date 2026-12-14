@@ -8,7 +8,7 @@ import fs from "node:fs";
 import mysql from "mysql2/promise";
 import { createApp } from "../app.js";
 import { loadConfig } from "../config.js";
-import { createDb } from "../db.js";
+import { connectionOptions, createDb } from "../db.js";
 
 const enabled = process.env.RUN_DB_TESTS === "1";
 
@@ -16,7 +16,10 @@ test("REST API against MySQL", { skip: !enabled && "set RUN_DB_TESTS=1 to run" }
   const { db: dbConfig } = loadConfig();
 
   // Create the tables from schema.sql, then start from empty tables.
-  const admin = await mysql.createConnection({ ...dbConfig, multipleStatements: true });
+  const admin = await mysql.createConnection({
+    ...connectionOptions(dbConfig),
+    multipleStatements: true,
+  });
   await admin.query(fs.readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
   await admin.query(
     "SET FOREIGN_KEY_CHECKS = 0; TRUNCATE weekly_plans; TRUNCATE goals; SET FOREIGN_KEY_CHECKS = 1;",

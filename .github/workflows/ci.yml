@@ -54,6 +54,7 @@ jobs:
       SQL_USER: goals
       SQL_PASSWORD: ci-only-password
       SQL_DATABASE: goals_test
+      SQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

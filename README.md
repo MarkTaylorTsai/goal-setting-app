@@ -63,7 +63,8 @@ npm run dev            # restarts on changes; or: npm start
 ```
 
 The API listens on http://localhost:7000 by default. Missing or invalid settings stop it with a
-clear message.
+clear message. With a local MySQL 8 server, set `SQL_ALLOW_PUBLIC_KEY_RETRIEVAL=true` (or use
+TLS), otherwise the first login fails with a `caching_sha2_password` error.
 
 ### 3. Front end
 
@@ -79,16 +80,18 @@ somewhere else, set `VITE_API_URL` in `.env` in the project root.
 
 API (`api/.env`, see [`api/.env.example`](api/.env.example)):
 
-| Variable       | Default                 | Purpose                                                      |
-| -------------- | ----------------------- | ------------------------------------------------------------ |
-| `SQL_HOST`     | `127.0.0.1`             | MySQL host                                                   |
-| `SQL_PORT`     | `3306`                  | MySQL port                                                   |
-| `SQL_USER`     | (required)              | MySQL user                                                   |
-| `SQL_PASSWORD` | empty                   | MySQL password                                               |
-| `SQL_DATABASE` | (required)              | Database with the tables from `api/schema.sql`               |
-| `PORT`         | `7000`                  | Port the API listens on                                      |
-| `CORS_ORIGIN`  | `http://localhost:3000` | Front-end origin(s) allowed to call the API, comma-separated |
-| `STATIC_DIR`   | not set                 | Folder with the built front end to serve (Docker sets this)  |
+| Variable                         | Default                 | Purpose                                                                                                                        |
+| -------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `SQL_HOST`                       | `127.0.0.1`             | MySQL host                                                                                                                     |
+| `SQL_PORT`                       | `3306`                  | MySQL port                                                                                                                     |
+| `SQL_USER`                       | (required)              | MySQL user                                                                                                                     |
+| `SQL_PASSWORD`                   | empty                   | MySQL password                                                                                                                 |
+| `SQL_DATABASE`                   | (required)              | Database with the tables from `api/schema.sql`                                                                                 |
+| `SQL_ALLOW_PUBLIC_KEY_RETRIEVAL` | `false`                 | `true` lets MySQL 8 send its RSA key for the first login without TLS; fine on localhost or a private network (Compose sets it) |
+| `SQL_SSL` / `SQL_SSL_CA`         | off                     | Connect over TLS, optionally with a CA certificate file; use this for a database reached over the internet                     |
+| `PORT`                           | `7000`                  | Port the API listens on                                                                                                        |
+| `CORS_ORIGIN`                    | `http://localhost:3000` | Front-end origin(s) allowed to call the API, comma-separated                                                                   |
+| `STATIC_DIR`                     | not set                 | Folder with the built front end to serve (Docker sets this)                                                                    |
 
 Root `.env` (see [`.env.example`](.env.example)): `VITE_API_URL` for the front end (empty = same
 origin) and the values Docker Compose uses (`SQL_DATABASE`, `SQL_USER`, `SQL_PASSWORD`,

@@ -30,6 +30,8 @@ services:
       SQL_DATABASE: ${SQL_DATABASE:-goals}
       SQL_USER: ${SQL_USER:-goals}
       SQL_PASSWORD: ${SQL_PASSWORD}
+      # MySQL 8 sends its RSA key for the first login; fine on this private Docker network.
+      SQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:7000}
     ports:
       - "7000:7000"
