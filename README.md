@@ -1,70 +1,108 @@
-# Getting Started with Create React App
+# 目標中心 Goal Setting App
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+A small full-stack app for setting goals at five time scales, planning each
+week around them, and seeing how many you have achieved.
 
-## Available Scripts
+- **Front end:** React 18 (Create React App), React Router 6, Chart.js
+- **Back end:** Express 4 REST API (`api/`) on MySQL
 
-In the project directory, you can run:
+## Features
 
-### `npm start`
+- **目標中心 (`/`)** – add goals with an optional action plan, grouped as
+  半年 / 每季 / 每月 / 每周 / 每日 goals. Show or hide each action plan, mark a
+  goal achieved (and undo it), delete it, and choose whether achieved goals
+  are listed.
+- **每週計畫 (`/plan`)** – a Monday-to-Sunday board for any week. Add items to a
+  day, optionally link each one to an open goal, tick them off, delete them,
+  and move between weeks.
+- **進度圖表 (`/chart`)** – a stacked bar chart of achieved vs. open goals for
+  each goal type, plus the overall completion rate.
+- Loading, error (with retry) and empty states on every page.
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+## Requirements
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+- Node.js 18 or newer
+- MySQL 5.7+/8.x or MariaDB 10.3+
 
-### `npm test`
+## Setup
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+### 1. Database
 
-### `npm run build`
+Create a database and a user for the app, then load the schema:
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+```sh
+mysql -u <user> -p <database> < api/schema.sql
+```
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+The API uses the `mysql` npm package, which does not support MySQL 8's default
+`caching_sha2_password` authentication. On MySQL 8, create the app's user
+with `IDENTIFIED WITH mysql_native_password BY '...'`, or switch the API to the
+`mysql2` package (its `createPool`/`query` API is compatible).
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+### 2. API
 
-### `npm run eject`
+```sh
+cd api
+cp .env.example .env   # then fill in the SQL_* values
+npm install
+npm run dev            # or: npm start
+```
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+The API listens on `http://localhost:7000` by default (`PORT` in `api/.env`).
+`CORS_ORIGIN` sets which front-end origin may call it (default
+`http://localhost:3000`; separate several with commas).
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+### 3. Front end
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+```sh
+npm install
+npm start
+```
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+This opens `http://localhost:3000`. If the API is not at
+`http://127.0.0.1:7000`, create `.env.local` in the project root with
+`REACT_APP_API_URL=http://your-api-host:port`.
 
-## Learn More
+## Tests
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+```sh
+cd api && npm test   # API route tests, use an in-memory fake database
+npm test             # front-end reducer and date helper tests
+```
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+## API
 
-### Code Splitting
+All responses are JSON. Errors look like `{ "error": "message" }`.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+| Method | Path | Body / query |
+| --- | --- | --- |
+| GET | `/api/health` | – |
+| GET | `/api/goals` | `?type=halfYearly\|quarterly\|monthly\|weekly\|daily&completed=true\|false` |
+| POST | `/api/goals` | `{ title, actionPlan?, type }` |
+| PATCH | `/api/goals/:id` | any of `{ title, actionPlan, type, completed }` |
+| DELETE | `/api/goals/:id` | – |
+| GET | `/api/weekly-plans` | `?week=YYYY-MM-DD` (the Monday of the week) |
+| POST | `/api/weekly-plans` | `{ weekStart, dayOfWeek (0=Mon…6=Sun), content, goalId? }` |
+| PATCH | `/api/weekly-plans/:id` | any of `{ content, dayOfWeek, done, goalId }` |
+| DELETE | `/api/weekly-plans/:id` | – |
 
-### Analyzing the Bundle Size
+## Project structure
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+```
+api/
+  app.js              Express app and routes (run with node app.js)
+  db.js               MySQL pool and promise-based query helper
+  schema.sql          Tables: goals, weekly_plans
+  test/app.test.js    Route tests (node:test)
+  .env.example        Environment variable names
+src/
+  api.js              Axios client for the API
+  constants.js        Goal types and day labels
+  Contexts/PageContext.js  Shares goal state with all pages
+  hooks/useGoals.js   Loads goals and wraps the goal API calls
+  state/goalReducer.js     Reducer for the goal list
+  utils/date.js       Week/date helpers
+  components/         App, HomePage, GoalForm, GoalItem, WeeklyPlans,
+                      GoalChart, StatusMessage
+  layout/             CSS modules
+```
