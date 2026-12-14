@@ -1,0 +1,39 @@
+# Runs MySQL and the app (API + front end) together: docker compose up --build
+# Set SQL_PASSWORD and MYSQL_ROOT_PASSWORD in a .env file next to this one (see .env.example).
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${SQL_DATABASE:-goals}
+      MYSQL_USER: ${SQL_USER:-goals}
+      MYSQL_PASSWORD: ${SQL_PASSWORD:?Set SQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/mysql
+      # Creates the tables the first time the volume is initialised.
+      - ./api/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SQL_HOST: db
+      SQL_PORT: 3306
+      SQL_DATABASE: ${SQL_DATABASE:-goals}
+      SQL_USER: ${SQL_USER:-goals}
+      SQL_PASSWORD: ${SQL_PASSWORD}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:7000}
+    ports:
+      - "7000:7000"
+    restart: unless-stopped
+
+volumes:
+  db-data:
