@@ -22,3 +22,8 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 MemberList/
+
+# API server
+/api/node_modules
+/api/.env
+.env
