@@ -1,7 +1,5 @@
-import React from "react";
-
 // Small helpers for the loading / error / empty states used on every page.
-export function Loading({ text = "載入中…" }) {
+export function Loading({ text = "載入中…" }: { text?: string }) {
   return (
     <p className="status status-loading" role="status">
       {text}
@@ -9,7 +7,13 @@ export function Loading({ text = "載入中…" }) {
   );
 }
 
-export function ErrorMessage({ message, onRetry }) {
+export function ErrorMessage({
+  message,
+  onRetry,
+}: {
+  message?: string | null;
+  onRetry?: () => void;
+}) {
   if (!message) return null;
   return (
     <div className="status status-error" role="alert">

@@ -1,21 +1,22 @@
-import React, { useState } from "react";
-import { usePageContext } from "../Contexts/PageContext";
+import { useState } from "react";
+import { usePageContext } from "../context/PageContext";
+import type { Goal } from "../types";
 
 // One goal in a list: shows its action plan on demand and lets the user mark
 // it achieved, undo that, or delete it.
-function GoalItem({ goal }) {
+function GoalItem({ goal }: { goal: Goal }) {
   const { updateGoal, deleteGoal } = usePageContext();
   const [showPlan, setShowPlan] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const run = async (action) => {
+  const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
       await action();
     } catch (err) {
-      setError(err.message);
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -23,7 +24,7 @@ function GoalItem({ goal }) {
 
   const toggleCompleted = () => run(() => updateGoal(goal.id, { completed: !goal.completed }));
   const remove = () => {
-    if (window.confirm(`確定要刪除「${goal.title}」嗎？`)) run(() => deleteGoal(goal.id));
+    if (window.confirm(`確定要刪除「${goal.title}」嗎？`)) void run(() => deleteGoal(goal.id));
   };
 
   return (

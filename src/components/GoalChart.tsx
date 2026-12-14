@@ -1,8 +1,15 @@
-import React from "react";
-import { Link } from "react-router-dom";
-import { BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Tooltip } from "chart.js";
+import { Link } from "react-router";
+import {
+  BarElement,
+  CategoryScale,
+  Chart as ChartJS,
+  Legend,
+  LinearScale,
+  Tooltip,
+} from "chart.js";
 import { Bar } from "react-chartjs-2";
-import { usePageContext } from "../Contexts/PageContext";
+import type { ChartOptions } from "chart.js";
+import { usePageContext } from "../context/PageContext";
 import { GOAL_TYPES } from "../constants";
 import { groupByType } from "../state/goalReducer";
 import { ErrorMessage, Loading } from "./StatusMessage";
@@ -29,7 +36,7 @@ function GoalChart() {
       { label: "進行中", data: open, backgroundColor: "#90a4ae" },
     ],
   };
-  const options = {
+  const options: ChartOptions<"bar"> = {
     responsive: true,
     plugins: { legend: { position: "bottom" } },
     scales: {

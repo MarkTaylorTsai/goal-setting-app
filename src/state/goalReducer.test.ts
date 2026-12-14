@@ -1,7 +1,18 @@
+import { expect, test } from "vitest";
 import { goalReducer, groupByType, initialState } from "./goalReducer";
 import { GOAL_TYPES } from "../constants";
+import type { Goal, GoalType } from "../types";
 
-const goal = (id, type = "daily", extra = {}) => ({ id, title: `g${id}`, type, completed: false, ...extra });
+const goal = (id: number, type: GoalType = "daily", extra: Partial<Goal> = {}): Goal => ({
+  id,
+  title: `g${id}`,
+  actionPlan: "",
+  type,
+  completed: false,
+  completedAt: null,
+  createdAt: "2026-01-01 00:00:00",
+  ...extra,
+});
 
 test("load lifecycle", () => {
   let state = goalReducer(initialState, { type: "LOAD_START" });
@@ -16,7 +27,10 @@ test("add, update and delete", () => {
   let state = { ...initialState, items: [goal(1)] };
   state = goalReducer(state, { type: "ADD_GOAL", payload: goal(2) });
   expect(state.items.map((g) => g.id)).toEqual([1, 2]);
-  state = goalReducer(state, { type: "UPDATE_GOAL", payload: goal(1, "daily", { completed: true }) });
+  state = goalReducer(state, {
+    type: "UPDATE_GOAL",
+    payload: goal(1, "daily", { completed: true }),
+  });
   expect(state.items[0].completed).toBe(true);
   state = goalReducer(state, { type: "DELETE_GOAL", payload: 1 });
   expect(state.items.map((g) => g.id)).toEqual([2]);

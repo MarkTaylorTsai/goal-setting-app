@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import GoalForm from "./GoalForm";
 import GoalItem from "./GoalItem";
-import { usePageContext } from "../Contexts/PageContext";
+import { usePageContext } from "../context/PageContext";
 import { GOAL_TYPES } from "../constants";
 import { groupByType } from "../state/goalReducer";
 import { ErrorMessage, Loading } from "./StatusMessage";

@@ -1,13 +1,27 @@
-// State for the list of goals loaded from the API.
-//   status: "idle" | "loading" | "ready" | "error"
+import type { Goal, GoalType } from "../types";
 
-export const initialState = {
+// State for the list of goals loaded from the API.
+export interface GoalState {
+  status: "idle" | "loading" | "ready" | "error";
+  error: string | null;
+  items: Goal[];
+}
+
+export type GoalAction =
+  | { type: "LOAD_START" }
+  | { type: "LOAD_SUCCESS"; payload: Goal[] }
+  | { type: "LOAD_FAILURE"; payload: string }
+  | { type: "ADD_GOAL"; payload: Goal }
+  | { type: "UPDATE_GOAL"; payload: Goal }
+  | { type: "DELETE_GOAL"; payload: number };
+
+export const initialState: GoalState = {
   status: "idle",
   error: null,
   items: [],
 };
 
-export function goalReducer(state, action) {
+export function goalReducer(state: GoalState, action: GoalAction): GoalState {
   switch (action.type) {
     case "LOAD_START":
       return { ...state, status: "loading", error: null };
@@ -25,16 +39,16 @@ export function goalReducer(state, action) {
     case "DELETE_GOAL":
       return { ...state, items: state.items.filter((goal) => goal.id !== action.payload) };
     default:
-      console.warn(`Unknown action: ${action.type}`);
       return state;
   }
 }
 
 // Group goals by type, e.g. { halfYearly: [...], daily: [...] }.
-export function groupByType(goals, types) {
-  const groups = Object.fromEntries(types.map((t) => [t.key, []]));
-  goals.forEach((goal) => {
-    if (groups[goal.type]) groups[goal.type].push(goal);
-  });
+export function groupByType(goals: Goal[], types: { key: GoalType }[]): Record<GoalType, Goal[]> {
+  const groups = Object.fromEntries(types.map((t) => [t.key, [] as Goal[]])) as Record<
+    GoalType,
+    Goal[]
+  >;
+  for (const goal of goals) groups[goal.type]?.push(goal);
   return groups;
 }

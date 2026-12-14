@@ -1,3 +1,4 @@
+import { expect, test } from "vitest";
 import { addDays, formatMonthDay, startOfWeek, toISODate } from "./date";
 
 test("startOfWeek returns the Monday of the week", () => {

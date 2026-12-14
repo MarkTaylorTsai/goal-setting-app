@@ -1,7 +1,6 @@
 import "../App.css";
-import React from "react";
-import { NavLink, Route, Routes } from "react-router-dom";
-import { PageContextProvider } from "../Contexts/PageContext";
+import { NavLink, Route, Routes } from "react-router";
+import { PageContextProvider } from "../context/PageContext";
 import HomePage from "./HomePage";
 import WeeklyPlans from "./WeeklyPlans";
 import GoalChart from "./GoalChart";
