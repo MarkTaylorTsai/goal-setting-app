@@ -11,24 +11,21 @@
 //   DELETE /api/weekly-plans/:id
 //
 // Every query uses `?` placeholders; no SQL is ever built from request input.
-require("dotenv").config();
-const express = require("express");
-const cors = require("cors");
+import path from "node:path";
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
 
-const GOAL_TYPES = ["halfYearly", "quarterly", "monthly", "weekly", "daily"];
+export const GOAL_TYPES = ["halfYearly", "quarterly", "monthly", "weekly", "daily"];
 const TITLE_MAX = 255;
 const PLAN_CONTENT_MAX = 500;
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(status, message) {
     super(message);
     this.status = status;
   }
 }
-
-// Express 4 does not catch rejected promises, so wrap async handlers.
-const asyncHandler = (fn) => (req, res, next) =>
-  Promise.resolve(fn(req, res, next)).catch(next);
 
 function parseId(value) {
   const id = Number(value);
@@ -108,9 +105,20 @@ const toPlan = (row) => ({
   createdAt: row.created_at,
 });
 
-function createApp({ db, corsOrigin = process.env.CORS_ORIGIN || "http://localhost:3000" }) {
+/**
+ * @param {object} options
+ * @param {{ query: (sql: string, params?: unknown[]) => Promise<any> }} options.db
+ * @param {string | string[]} [options.corsOrigin] front-end origin(s) allowed to call the API
+ * @param {string | null} [options.staticDir] built front end to serve (single-container deploys)
+ */
+export function createApp({ db, corsOrigin = "http://localhost:3000", staticDir = null }) {
   const app = express();
-  app.use(cors({ origin: corsOrigin.split(",").map((o) => o.trim()) }));
+  app.disable("x-powered-by");
+  app.use(helmet());
+  const origins = (Array.isArray(corsOrigin) ? corsOrigin : corsOrigin.split(","))
+    .map((o) => o.trim())
+    .filter(Boolean);
+  app.use(cors({ origin: origins }));
   app.use(express.json({ limit: "100kb" }));
 
   async function findGoal(id) {
@@ -131,171 +139,164 @@ function createApp({ db, corsOrigin = process.env.CORS_ORIGIN || "http://localho
     if (rows.length === 0) throw new HttpError(400, "goalId does not match an existing goal");
   }
 
-  app.get(
-    "/api/health",
-    asyncHandler(async (req, res) => {
+  app.get("/api/health", async (req, res) => {
+    try {
       await db.query("SELECT 1");
-      res.json({ ok: true });
-    })
-  );
+      res.json({ ok: true, database: "up" });
+    } catch (error) {
+      console.error("Health check failed:", error.message);
+      res.status(503).json({ ok: false, database: "down" });
+    }
+  });
 
   // ---- Goals ---------------------------------------------------------------
 
-  app.get(
-    "/api/goals",
-    asyncHandler(async (req, res) => {
-      const where = [];
-      const params = [];
-      if (req.query.type !== undefined) {
-        where.push("type = ?");
-        params.push(requireGoalType(req.query.type));
+  app.get("/api/goals", async (req, res) => {
+    const where = [];
+    const params = [];
+    if (req.query.type !== undefined) {
+      where.push("type = ?");
+      params.push(requireGoalType(req.query.type));
+    }
+    if (req.query.completed !== undefined) {
+      if (!["true", "false"].includes(req.query.completed)) {
+        throw new HttpError(400, "completed must be true or false");
       }
-      if (req.query.completed !== undefined) {
-        if (!["true", "false"].includes(req.query.completed)) {
-          throw new HttpError(400, "completed must be true or false");
-        }
-        where.push("completed = ?");
-        params.push(req.query.completed === "true" ? 1 : 0);
-      }
-      const sql =
-        "SELECT * FROM goals" +
-        (where.length ? ` WHERE ${where.join(" AND ")}` : "") +
-        " ORDER BY created_at ASC, id ASC";
-      const rows = await db.query(sql, params);
-      res.json(rows.map(toGoal));
-    })
-  );
+      where.push("completed = ?");
+      params.push(req.query.completed === "true" ? 1 : 0);
+    }
+    const sql =
+      "SELECT * FROM goals" +
+      (where.length ? ` WHERE ${where.join(" AND ")}` : "") +
+      " ORDER BY created_at ASC, id ASC";
+    const rows = await db.query(sql, params);
+    res.json(rows.map(toGoal));
+  });
 
-  app.post(
-    "/api/goals",
-    asyncHandler(async (req, res) => {
-      const body = req.body || {};
-      const title = requireText(body.title, "title", TITLE_MAX);
-      const actionPlan = optionalText(body.actionPlan, "actionPlan");
-      const type = requireGoalType(body.type);
-      const result = await db.query(
-        "INSERT INTO goals (title, action_plan, type) VALUES (?, ?, ?)",
-        [title, actionPlan, type]
-      );
-      res.status(201).json(await findGoal(result.insertId));
-    })
-  );
+  app.post("/api/goals", async (req, res) => {
+    const body = req.body || {};
+    const title = requireText(body.title, "title", TITLE_MAX);
+    const actionPlan = optionalText(body.actionPlan, "actionPlan");
+    const type = requireGoalType(body.type);
+    const result = await db.query("INSERT INTO goals (title, action_plan, type) VALUES (?, ?, ?)", [
+      title,
+      actionPlan,
+      type,
+    ]);
+    res.status(201).json(await findGoal(result.insertId));
+  });
 
-  app.patch(
-    "/api/goals/:id",
-    asyncHandler(async (req, res) => {
-      const id = parseId(req.params.id);
-      const body = req.body || {};
-      const sets = [];
-      const params = [];
-      if (body.title !== undefined) {
-        sets.push("title = ?");
-        params.push(requireText(body.title, "title", TITLE_MAX));
-      }
-      if (body.actionPlan !== undefined) {
-        sets.push("action_plan = ?");
-        params.push(optionalText(body.actionPlan, "actionPlan"));
-      }
-      if (body.type !== undefined) {
-        sets.push("type = ?");
-        params.push(requireGoalType(body.type));
-      }
-      if (body.completed !== undefined) {
-        const completed = requireBoolean(body.completed, "completed");
-        sets.push("completed = ?", "completed_at = ?");
-        params.push(completed ? 1 : 0, completed ? new Date() : null);
-      }
-      if (sets.length === 0) throw new HttpError(400, "Nothing to update");
+  app.patch("/api/goals/:id", async (req, res) => {
+    const id = parseId(req.params.id);
+    const body = req.body || {};
+    const sets = [];
+    const params = [];
+    if (body.title !== undefined) {
+      sets.push("title = ?");
+      params.push(requireText(body.title, "title", TITLE_MAX));
+    }
+    if (body.actionPlan !== undefined) {
+      sets.push("action_plan = ?");
+      params.push(optionalText(body.actionPlan, "actionPlan"));
+    }
+    if (body.type !== undefined) {
+      sets.push("type = ?");
+      params.push(requireGoalType(body.type));
+    }
+    if (body.completed !== undefined) {
+      const completed = requireBoolean(body.completed, "completed");
+      sets.push("completed = ?", "completed_at = ?");
+      params.push(completed ? 1 : 0, completed ? new Date() : null);
+    }
+    if (sets.length === 0) throw new HttpError(400, "Nothing to update");
 
-      await findGoal(id);
-      await db.query(`UPDATE goals SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
-      res.json(await findGoal(id));
-    })
-  );
+    await findGoal(id);
+    await db.query(`UPDATE goals SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
+    res.json(await findGoal(id));
+  });
 
-  app.delete(
-    "/api/goals/:id",
-    asyncHandler(async (req, res) => {
-      const id = parseId(req.params.id);
-      const result = await db.query("DELETE FROM goals WHERE id = ?", [id]);
-      if (result.affectedRows === 0) throw new HttpError(404, "Goal not found");
-      res.status(204).end();
-    })
-  );
+  app.delete("/api/goals/:id", async (req, res) => {
+    const id = parseId(req.params.id);
+    const result = await db.query("DELETE FROM goals WHERE id = ?", [id]);
+    if (result.affectedRows === 0) throw new HttpError(404, "Goal not found");
+    res.status(204).end();
+  });
 
   // ---- Weekly plans ----------------------------------------------------------
 
-  app.get(
-    "/api/weekly-plans",
-    asyncHandler(async (req, res) => {
-      const week = requireDate(req.query.week, "week");
-      const rows = await db.query(
-        "SELECT * FROM weekly_plans WHERE week_start = ? ORDER BY day_of_week ASC, id ASC",
-        [week]
-      );
-      res.json(rows.map(toPlan));
-    })
-  );
+  app.get("/api/weekly-plans", async (req, res) => {
+    const week = requireDate(req.query.week, "week");
+    const rows = await db.query(
+      "SELECT * FROM weekly_plans WHERE week_start = ? ORDER BY day_of_week ASC, id ASC",
+      [week],
+    );
+    res.json(rows.map(toPlan));
+  });
 
-  app.post(
-    "/api/weekly-plans",
-    asyncHandler(async (req, res) => {
-      const body = req.body || {};
-      const weekStart = requireDate(body.weekStart, "weekStart");
-      const dayOfWeek = requireDayOfWeek(body.dayOfWeek);
-      const content = requireText(body.content, "content", PLAN_CONTENT_MAX);
+  app.post("/api/weekly-plans", async (req, res) => {
+    const body = req.body || {};
+    const weekStart = requireDate(body.weekStart, "weekStart");
+    const dayOfWeek = requireDayOfWeek(body.dayOfWeek);
+    const content = requireText(body.content, "content", PLAN_CONTENT_MAX);
+    const goalId = optionalGoalId(body.goalId);
+    await ensureGoalExists(goalId);
+    const result = await db.query(
+      "INSERT INTO weekly_plans (week_start, day_of_week, content, goal_id) VALUES (?, ?, ?, ?)",
+      [weekStart, dayOfWeek, content, goalId],
+    );
+    res.status(201).json(await findPlan(result.insertId));
+  });
+
+  app.patch("/api/weekly-plans/:id", async (req, res) => {
+    const id = parseId(req.params.id);
+    const body = req.body || {};
+    const sets = [];
+    const params = [];
+    if (body.content !== undefined) {
+      sets.push("content = ?");
+      params.push(requireText(body.content, "content", PLAN_CONTENT_MAX));
+    }
+    if (body.dayOfWeek !== undefined) {
+      sets.push("day_of_week = ?");
+      params.push(requireDayOfWeek(body.dayOfWeek));
+    }
+    if (body.done !== undefined) {
+      sets.push("done = ?");
+      params.push(requireBoolean(body.done, "done") ? 1 : 0);
+    }
+    if (body.goalId !== undefined) {
       const goalId = optionalGoalId(body.goalId);
       await ensureGoalExists(goalId);
-      const result = await db.query(
-        "INSERT INTO weekly_plans (week_start, day_of_week, content, goal_id) VALUES (?, ?, ?, ?)",
-        [weekStart, dayOfWeek, content, goalId]
-      );
-      res.status(201).json(await findPlan(result.insertId));
-    })
-  );
+      sets.push("goal_id = ?");
+      params.push(goalId);
+    }
+    if (sets.length === 0) throw new HttpError(400, "Nothing to update");
 
-  app.patch(
-    "/api/weekly-plans/:id",
-    asyncHandler(async (req, res) => {
-      const id = parseId(req.params.id);
-      const body = req.body || {};
-      const sets = [];
-      const params = [];
-      if (body.content !== undefined) {
-        sets.push("content = ?");
-        params.push(requireText(body.content, "content", PLAN_CONTENT_MAX));
-      }
-      if (body.dayOfWeek !== undefined) {
-        sets.push("day_of_week = ?");
-        params.push(requireDayOfWeek(body.dayOfWeek));
-      }
-      if (body.done !== undefined) {
-        sets.push("done = ?");
-        params.push(requireBoolean(body.done, "done") ? 1 : 0);
-      }
-      if (body.goalId !== undefined) {
-        const goalId = optionalGoalId(body.goalId);
-        await ensureGoalExists(goalId);
-        sets.push("goal_id = ?");
-        params.push(goalId);
-      }
-      if (sets.length === 0) throw new HttpError(400, "Nothing to update");
+    await findPlan(id);
+    await db.query(`UPDATE weekly_plans SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
+    res.json(await findPlan(id));
+  });
 
-      await findPlan(id);
-      await db.query(`UPDATE weekly_plans SET ${sets.join(", ")} WHERE id = ?`, [...params, id]);
-      res.json(await findPlan(id));
-    })
-  );
+  app.delete("/api/weekly-plans/:id", async (req, res) => {
+    const id = parseId(req.params.id);
+    const result = await db.query("DELETE FROM weekly_plans WHERE id = ?", [id]);
+    if (result.affectedRows === 0) throw new HttpError(404, "Weekly plan item not found");
+    res.status(204).end();
+  });
 
-  app.delete(
-    "/api/weekly-plans/:id",
-    asyncHandler(async (req, res) => {
-      const id = parseId(req.params.id);
-      const result = await db.query("DELETE FROM weekly_plans WHERE id = ?", [id]);
-      if (result.affectedRows === 0) throw new HttpError(404, "Weekly plan item not found");
-      res.status(204).end();
-    })
-  );
+  app.use("/api", (req, res) => {
+    res.status(404).json({ error: "Not found" });
+  });
+
+  // ---- Front end (optional) ---------------------------------------------------
+
+  if (staticDir) {
+    const root = path.resolve(staticDir);
+    const indexHtml = path.join(root, "index.html");
+    app.use(express.static(root, { index: false, maxAge: "1h" }));
+    // Client-side routes (/plan, /chart) all load index.html.
+    app.get("/{*path}", (req, res) => res.sendFile(indexHtml));
+  }
 
   // ---- Errors ---------------------------------------------------------------
 
@@ -303,8 +304,7 @@ function createApp({ db, corsOrigin = process.env.CORS_ORIGIN || "http://localho
     res.status(404).json({ error: "Not found" });
   });
 
-  // eslint-disable-next-line no-unused-vars
-  app.use((err, req, res, next) => {
+  app.use((err, req, res, _next) => {
     if (err instanceof HttpError) {
       res.status(err.status).json({ error: err.message });
       return;
@@ -313,21 +313,14 @@ function createApp({ db, corsOrigin = process.env.CORS_ORIGIN || "http://localho
       res.status(400).json({ error: "Request body is not valid JSON" });
       return;
     }
+    if (err.type === "entity.too.large") {
+      res.status(413).json({ error: "Request body is too large" });
+      return;
+    }
     // Log the details on the server, but do not send database errors to the client.
     console.error(err);
     res.status(500).json({ error: "Internal server error" });
   });
 
   return app;
-}
-
-module.exports = { createApp, GOAL_TYPES };
-
-if (require.main === module) {
-  const { createDb } = require("./db");
-  const port = Number(process.env.PORT) || 7000;
-  const app = createApp({ db: createDb() });
-  app.listen(port, () => {
-    console.log(`Goal API listening on http://localhost:${port}`);
-  });
 }

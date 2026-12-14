@@ -1,19 +1,22 @@
-const mysql = require("mysql");
+import mysql from "mysql2/promise";
 
 /**
- * Create a MySQL connection pool from environment variables and return a
- * promise-based `query(sql, params)` helper.
+ * Create a MySQL connection pool and return a promise-based
+ * `query(sql, params)` helper that resolves to the rows (for SELECT) or the
+ * result header with `insertId` / `affectedRows` (for INSERT/UPDATE/DELETE).
  *
  * Always pass user input through `params` (the `?` placeholders), never by
  * building SQL strings, so values are escaped by the driver.
+ *
+ * @param {import("./config.js").DbConfig} config
  */
-function createDb(env = process.env) {
+export function createDb(config) {
   const pool = mysql.createPool({
-    host: env.SQL_HOST || "127.0.0.1",
-    port: Number(env.SQL_PORT) || 3306,
-    user: env.SQL_USER,
-    password: env.SQL_PASSWORD,
-    database: env.SQL_DATABASE,
+    host: config.host,
+    port: config.port,
+    user: config.user,
+    password: config.password,
+    database: config.database,
     connectionLimit: 10,
     charset: "utf8mb4",
     // Return DATE/DATETIME columns as strings so a week's start date is not
@@ -21,20 +24,15 @@ function createDb(env = process.env) {
     dateStrings: true,
   });
 
-  function query(sql, params = []) {
-    return new Promise((resolve, reject) => {
-      pool.query(sql, params, (error, result) => {
-        if (error) reject(error);
-        else resolve(result);
-      });
-    });
+  /**
+   * @param {string} sql
+   * @param {unknown[]} [params]
+   * @returns {Promise<any>}
+   */
+  async function query(sql, params = []) {
+    const [result] = await pool.query(sql, params);
+    return result;
   }
 
-  function close() {
-    return new Promise((resolve) => pool.end(() => resolve()));
-  }
-
-  return { query, close };
+  return { query, close: () => pool.end() };
 }
-
-module.exports = { createDb };
